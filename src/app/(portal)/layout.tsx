@@ -1,23 +1,17 @@
-import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { NavLinks } from './NavLinks'
 import { signOut } from '@/app/actions/auth'
+import { getAuthUser, getPortalClient } from '@/lib/queries/portal'
 
 export default async function PortalLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) redirect('/login')
 
-  const { data: clientRow } = await supabase
-    .from('clients')
-    .select('name, company_name')
-    .eq('auth_user_id', user.id)
-    .single()
-  const client = clientRow as { name: string; company_name: string | null } | null
+  const client = await getPortalClient()
 
   const displayName = client?.name ?? user.email ?? ''
 

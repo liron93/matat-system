@@ -1,19 +1,13 @@
-import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { TaskList } from './TaskList'
+import { getAuthUser, getPortalClient, getPortalProject } from '@/lib/queries/portal'
+import { createClient } from '@/lib/supabase/server'
 
 export default async function TasksPage() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) redirect('/login')
 
-  const { data: clientRow } = await supabase
-    .from('clients')
-    .select('id')
-    .eq('auth_user_id', user.id)
-    .single()
-  const client = clientRow as { id: string } | null
-
+  const client = await getPortalClient()
   if (!client) {
     return (
       <div className="text-center py-20 text-gray-500">
@@ -22,15 +16,7 @@ export default async function TasksPage() {
     )
   }
 
-  const { data: projectRow } = await supabase
-    .from('projects')
-    .select('id, name')
-    .eq('client_id', client.id)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .single()
-  const project = projectRow as { id: string; name: string } | null
-
+  const project = await getPortalProject(client.id)
   if (!project) {
     return (
       <div className="text-center py-20 text-gray-500">
@@ -39,6 +25,7 @@ export default async function TasksPage() {
     )
   }
 
+  const supabase = await createClient()
   const { data: tasks } = await supabase
     .from('client_tasks')
     .select('id, title, is_completed, completed_by, is_urgent, due_date, client_note, client_can_complete')

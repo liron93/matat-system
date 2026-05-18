@@ -1,6 +1,7 @@
-import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
-import type { Client, Project, Training } from '@/types/database'
+import type { Training } from '@/types/database'
+import { getAuthUser, getPortalClient, getPortalProject } from '@/lib/queries/portal'
+import { createClient } from '@/lib/supabase/server'
 
 function typeLabel(type: string) {
   if (type === 'file') return '📁 קובץ'
@@ -8,17 +9,10 @@ function typeLabel(type: string) {
 }
 
 export default async function TrainingsPage() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) redirect('/login')
 
-  const { data: clientRaw } = await supabase
-    .from('clients')
-    .select('*')
-    .eq('auth_user_id', user.id)
-    .maybeSingle()
-  const client = clientRaw as Client | null
-
+  const client = await getPortalClient()
   if (!client) {
     return (
       <div className="text-center py-20 text-gray-500">
@@ -27,24 +21,17 @@ export default async function TrainingsPage() {
     )
   }
 
-  const { data: projectRaw } = await supabase
-    .from('projects')
-    .select('*')
-    .eq('client_id', client.id)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-  const project = projectRaw as Project | null
-
+  const project = await getPortalProject(client.id)
   if (!project) {
     return (
       <div className="text-center py-20 text-gray-500">אין פרויקטים פעילים.</div>
     )
   }
 
+  const supabase = await createClient()
   const { data: trainingsRaw } = await supabase
     .from('trainings')
-    .select('*')
+    .select('id, title, type, url, notes, created_at, project_id')
     .eq('project_id', project.id)
     .order('created_at', { ascending: false })
   const trainings = trainingsRaw as Training[] | null

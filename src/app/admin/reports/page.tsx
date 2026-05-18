@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { PROJECT_STAGES, getStageName } from '@/lib/project-stages'
 import type { Project, ProjectStageHistory, ClientTask } from '@/types/database'
+import { ReportsDragGrid } from './ReportsDragGrid'
 
 function takeParam(value: string | string[] | undefined, fallback: string) {
   return Array.isArray(value) ? value[0] ?? fallback : value ?? fallback
@@ -110,6 +111,8 @@ export default async function AdminReportsPage({
   }
 
   const stageDurations = new Map<number, number[]>()
+
+  // Completed transitions: time between consecutive stage entries
   for (const transitions of Array.from(historyByProject.values())) {
     for (let i = 0; i < transitions.length - 1; i++) {
       const curr = transitions[i]
@@ -120,6 +123,19 @@ export default async function AdminReportsPage({
         bucket.push(days)
         stageDurations.set(curr.to_stage, bucket)
       }
+    }
+  }
+
+  // Active projects: add "time in current stage so far" using last history entry
+  for (const project of projects.filter((p) => p.status === 'active')) {
+    const transitions = historyByProject.get(project.id)
+    if (!transitions?.length) continue
+    const last = transitions[transitions.length - 1]
+    const daysInStage = daysBetween(last.changed_at, today.toISOString())
+    if (daysInStage >= 0 && daysInStage < 365) {
+      const bucket = stageDurations.get(project.current_stage) ?? []
+      bucket.push(daysInStage)
+      stageDurations.set(project.current_stage, bucket)
     }
   }
 
@@ -180,11 +196,197 @@ export default async function AdminReportsPage({
   const onHoldCount = projects.filter((p) => p.status === 'on_hold').length
   const activeCount = projects.filter((p) => p.status === 'active').length
 
+  const blockEmployees = (
+    <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+      <h2 className="text-base font-semibold text-gray-900">ביצועי עובדים</h2>
+      <p className="mt-0.5 text-sm text-gray-500">
+        פרויקטים שעלו לאוויר בתקופה — בזמן, מאוחר וממוצע ימי סיום.
+      </p>
+      {empRows.length === 0 ? (
+        <p className="mt-4 text-sm text-gray-500">אין פרויקטים שעלו לאוויר בתקופה הנבחרת.</p>
+      ) : (
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="border-b border-gray-200 bg-gray-50">
+              <tr>
+                <th className="px-3 py-3 text-right font-medium text-gray-600">עובד</th>
+                <th className="px-3 py-3 text-right font-medium text-gray-600">הסתיימו בזמן</th>
+                <th className="px-3 py-3 text-right font-medium text-gray-600">התעכבו</th>
+                <th className="px-3 py-3 text-right font-medium text-gray-600">ממוצע ימי סיום</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {empRows.map((row) => (
+                <tr key={row.name}>
+                  <td className="px-3 py-3 font-medium text-gray-900">{row.name}</td>
+                  <td className="px-3 py-3 text-green-700 font-medium">{row.onTime}</td>
+                  <td className="px-3 py-3 text-red-600 font-medium">{row.delayed}</td>
+                  <td className="px-3 py-3 text-gray-700">
+                    {row.avgDays !== null ? `${row.avgDays} ימים` : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+
+  const blockStages = (
+    <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+      <h2 className="text-base font-semibold text-gray-900">ניתוח שלבים — צוואר הבקבוק</h2>
+      <p className="mt-0.5 text-sm text-gray-500">
+        ממוצע ימים שפרויקט נשאר בכל שלב (כל הזמנים).
+      </p>
+      <div className="mt-4 space-y-3">
+        {stageStats.map(({ stage, avgDays, count }) => {
+          const pct = avgDays !== null ? Math.round((avgDays / maxAvg) * 100) : 0
+          const isBottleneck = avgDays !== null && avgDays === maxAvg && count > 0
+          return (
+            <div key={stage.number}>
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-sm font-medium text-gray-700">{stage.name}</span>
+                <span className={`text-sm font-semibold ${isBottleneck ? 'text-red-600' : 'text-gray-700'}`}>
+                  {avgDays !== null ? `${avgDays} ימים בממוצע` : 'אין נתונים'}
+                  {isBottleneck && ' ⚠️'}
+                  {count > 0 && (
+                    <span className="mr-1 font-normal text-gray-400 text-xs">({count} פרויקטים)</span>
+                  )}
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-gray-100">
+                <div
+                  className={`h-2 rounded-full ${isBottleneck ? 'bg-red-400' : 'bg-blue-400'}`}
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </section>
+  )
+
+  const blockClients = (
+    <section className="rounded-2xl border border-amber-200 bg-white p-5 shadow-sm">
+      <h2 className="text-base font-semibold text-gray-900">עיכוב בצד הלקוח</h2>
+      <p className="mt-0.5 text-sm text-gray-500">
+        פרויקטים פעילים שיש בהם משימות שהוגדרו כ״הלקוח מבצע״ — והלקוח עדיין לא השלים אותן.
+        הפרויקט תקוע כי מחכים ללקוח.
+      </p>
+      {slowClients.length === 0 ? (
+        <p className="mt-4 text-sm text-gray-500">אין פרויקטים שממתינים ללקוח כרגע.</p>
+      ) : (
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="border-b border-gray-200 bg-amber-50">
+              <tr>
+                <th className="px-3 py-3 text-right font-medium text-gray-700">פרויקט</th>
+                <th className="px-3 py-3 text-right font-medium text-gray-700">לקוח</th>
+                <th className="px-3 py-3 text-right font-medium text-gray-700">מנהל פרויקט</th>
+                <th className="px-3 py-3 text-right font-medium text-gray-700">משימות ממתינות</th>
+                <th className="px-3 py-3 text-right font-medium text-gray-700">ממתין מאז (ימים)</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {slowClients.map(({ project, pendingCount, daysPending, hasUrgent, hasOverdue }) => (
+                <tr key={project.id}>
+                  <td className="px-3 py-3 font-medium">
+                    <a href={`/admin/projects/${project.id}`} className="text-blue-600 hover:underline">
+                      {project.name}
+                    </a>
+                  </td>
+                  <td className="px-3 py-3 text-gray-700">{project.client_name}</td>
+                  <td className="px-3 py-3 text-gray-700">
+                    {project.pm_name ?? <span className="text-gray-400">— לא משויך</span>}
+                  </td>
+                  <td className="px-3 py-3">
+                    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
+                      hasUrgent ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-amber-50 text-amber-700'
+                    }`}>
+                      {pendingCount} משימות
+                      {hasUrgent && ' 🔴'}
+                      {hasOverdue && !hasUrgent && ' ⚠️'}
+                    </span>
+                  </td>
+                  <td className="px-3 py-3 font-semibold text-amber-700">{daysPending} ימים</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+
+  const blockSummary = (
+    <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+      <h2 className="text-base font-semibold text-gray-900">סיכום כללי</h2>
+      <p className="mt-0.5 text-sm text-gray-500">מצב הפרויקטים כרגע + עלו לאוויר בתקופה הנבחרת.</p>
+      <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+        {[
+          { label: 'עלו לאוויר בתקופה', value: launchedInPeriod, color: 'text-green-700' },
+          { label: 'פרויקטים פעילים', value: activeCount, color: 'text-blue-700' },
+          { label: 'מתעכבים (עבר צפי)', value: delayedProjects.length, color: 'text-red-600' },
+          { label: 'בהמתנה', value: onHoldCount, color: 'text-amber-600' },
+        ].map(({ label, value, color }) => (
+          <div key={label} className="rounded-xl border border-gray-100 bg-gray-50 p-4 text-center">
+            <p className={`text-3xl font-bold ${color}`}>{value}</p>
+            <p className="mt-1 text-xs text-gray-500">{label}</p>
+          </div>
+        ))}
+      </div>
+      {delayedProjects.length > 0 && (
+        <div className="mt-5">
+          <h3 className="text-sm font-semibold text-gray-700 mb-3">פרויקטים מתעכבים — פירוט</h3>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="border-b border-gray-200 bg-gray-50">
+                <tr>
+                  <th className="px-3 py-2 text-right font-medium text-gray-600">פרויקט</th>
+                  <th className="px-3 py-2 text-right font-medium text-gray-600">שלב נוכחי</th>
+                  <th className="px-3 py-2 text-right font-medium text-gray-600">מנהל פרויקט</th>
+                  <th className="px-3 py-2 text-right font-medium text-gray-600">צפי סיום</th>
+                  <th className="px-3 py-2 text-right font-medium text-gray-600">עיכוב (ימים)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {delayedProjects
+                  .sort((a, b) => (a.estimated_end ?? '').localeCompare(b.estimated_end ?? ''))
+                  .map((p) => {
+                    const overdueDays = p.estimated_end ? daysBetween(p.estimated_end, todayStr) : null
+                    return (
+                      <tr key={p.id}>
+                        <td className="px-3 py-2 font-medium">
+                          <a href={`/admin/projects/${p.id}`} className="text-blue-600 hover:underline">
+                            {p.name}
+                          </a>
+                        </td>
+                        <td className="px-3 py-2 text-gray-600">{getStageName(p.current_stage)}</td>
+                        <td className="px-3 py-2 text-gray-600">
+                          {p.pm_name ?? <span className="text-gray-400">— לא משויך</span>}
+                        </td>
+                        <td className="px-3 py-2 text-gray-600">{p.estimated_end ?? '—'}</td>
+                        <td className="px-3 py-2 font-semibold text-red-600">
+                          {overdueDays !== null ? `${overdueDays}+` : '—'}
+                        </td>
+                      </tr>
+                    )
+                  })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+
   return (
-    <div className="space-y-8" dir="rtl">
+    <div className="space-y-6" dir="rtl">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">דוחות וניתוח</h1>
-        <p className="mt-1 text-sm text-gray-500">ניתוח ביצועים, עיכובים וצווארי בקבוק.</p>
+        <p className="mt-1 text-sm text-gray-500">ניתוח ביצועים, עיכובים וצווארי בקבוק. גרור בלוקים לשינוי סדר.</p>
       </div>
 
       {/* Filters */}
@@ -192,237 +394,36 @@ export default async function AdminReportsPage({
         <div className="grid gap-4 md:grid-cols-3">
           <div>
             <label className="mb-1 block text-sm font-medium text-gray-700">מתאריך</label>
-            <input
-              name="start"
-              type="date"
-              defaultValue={start}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-            />
+            <input name="start" type="date" defaultValue={start} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
           </div>
           <div>
             <label className="mb-1 block text-sm font-medium text-gray-700">עד תאריך</label>
-            <input
-              name="end"
-              type="date"
-              defaultValue={end}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-            />
+            <input name="end" type="date" defaultValue={end} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
           </div>
           <div>
             <label className="mb-1 block text-sm font-medium text-gray-700">עובד</label>
-            <select
-              name="worker"
-              defaultValue={workerFilter}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-            >
+            <select name="worker" defaultValue={workerFilter} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
               <option value="">כל העובדים</option>
               {workerNames.map((w) => (
-                <option key={w} value={w}>
-                  {w}
-                </option>
+                <option key={w} value={w}>{w}</option>
               ))}
             </select>
           </div>
         </div>
         <div className="mt-4 flex gap-3">
-          <button
-            type="submit"
-            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
-          >
-            סנן
-          </button>
-          <a
-            href="/admin/reports"
-            className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-          >
-            איפוס
-          </a>
+          <button type="submit" className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">סנן</button>
+          <a href="/admin/reports" className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">איפוס</a>
         </div>
       </form>
 
-      {/* Block 1: Employee performance */}
-      <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-semibold text-gray-900">ביצועי עובדים</h2>
-        <p className="mt-0.5 text-sm text-gray-500">
-          פרויקטים שעלו לאוויר בתקופה — בזמן, מאוחר וממוצע ימי סיום.
-        </p>
-        {empRows.length === 0 ? (
-          <p className="mt-4 text-sm text-gray-500">אין פרויקטים שעלו לאוויר בתקופה הנבחרת.</p>
-        ) : (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="border-b border-gray-200 bg-gray-50">
-                <tr>
-                  <th className="px-3 py-3 text-right font-medium text-gray-600">עובד</th>
-                  <th className="px-3 py-3 text-right font-medium text-gray-600">הסתיימו בזמן</th>
-                  <th className="px-3 py-3 text-right font-medium text-gray-600">התעכבו</th>
-                  <th className="px-3 py-3 text-right font-medium text-gray-600">ממוצע ימי סיום</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {empRows.map((row) => (
-                  <tr key={row.name}>
-                    <td className="px-3 py-3 font-medium text-gray-900">{row.name}</td>
-                    <td className="px-3 py-3 text-green-700 font-medium">{row.onTime}</td>
-                    <td className="px-3 py-3 text-red-600 font-medium">{row.delayed}</td>
-                    <td className="px-3 py-3 text-gray-700">
-                      {row.avgDays !== null ? `${row.avgDays} ימים` : '—'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      {/* Block 2: Stage bottleneck */}
-      <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-semibold text-gray-900">ניתוח שלבים — צוואר הבקבוק</h2>
-        <p className="mt-0.5 text-sm text-gray-500">
-          ממוצע ימים שפרויקט נשאר בכל שלב (כל הזמנים).
-        </p>
-        <div className="mt-4 space-y-3">
-          {stageStats.map(({ stage, avgDays, count }) => {
-            const pct = avgDays !== null ? Math.round((avgDays / maxAvg) * 100) : 0
-            const isBottleneck = avgDays !== null && avgDays === maxAvg && count > 0
-            return (
-              <div key={stage.number}>
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-sm font-medium text-gray-700">
-                    {stage.name}
-                  </span>
-                  <span
-                    className={`text-sm font-semibold ${
-                      isBottleneck ? 'text-red-600' : 'text-gray-700'
-                    }`}
-                  >
-                    {avgDays !== null ? `${avgDays} ימים בממוצע` : 'אין נתונים'}
-                    {isBottleneck && ' ⚠️'}
-                    {count > 0 && (
-                      <span className="mr-1 font-normal text-gray-400 text-xs">({count} פרויקטים)</span>
-                    )}
-                  </span>
-                </div>
-                <div className="h-2 rounded-full bg-gray-100">
-                  <div
-                    className={`h-2 rounded-full ${isBottleneck ? 'bg-red-400' : 'bg-blue-400'}`}
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </section>
-
-      {/* Block 3: Slow clients */}
-      <section className="rounded-2xl border border-amber-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-semibold text-gray-900">לקוחות איטיים — ממתין ללקוח</h2>
-        <p className="mt-0.5 text-sm text-gray-500">
-          פרויקטים פעילים עם משימות פתוחות שהלקוח צריך לבצע.
-        </p>
-        {slowClients.length === 0 ? (
-          <p className="mt-4 text-sm text-gray-500">אין פרויקטים שממתינים ללקוח כרגע.</p>
-        ) : (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="border-b border-gray-200 bg-amber-50">
-                <tr>
-                  <th className="px-3 py-3 text-right font-medium text-gray-700">פרויקט</th>
-                  <th className="px-3 py-3 text-right font-medium text-gray-700">לקוח</th>
-                  <th className="px-3 py-3 text-right font-medium text-gray-700">מנהל פרויקט</th>
-                  <th className="px-3 py-3 text-right font-medium text-gray-700">משימות ממתינות</th>
-                  <th className="px-3 py-3 text-right font-medium text-gray-700">ממתין מאז (ימים)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {slowClients.map(({ project, pendingCount, daysPending, hasUrgent, hasOverdue }) => (
-                  <tr key={project.id}>
-                    <td className="px-3 py-3 font-medium text-gray-900">
-                      <a
-                        href={`/admin/projects/${project.id}`}
-                        className="text-blue-600 hover:underline"
-                      >
-                        {project.name}
-                      </a>
-                    </td>
-                    <td className="px-3 py-3 text-gray-700">{project.client_name}</td>
-                    <td className="px-3 py-3 text-gray-700">{project.pm_name ?? '—'}</td>
-                    <td className="px-3 py-3">
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
-                          hasUrgent
-                            ? 'bg-red-50 text-red-700 border border-red-200'
-                            : 'bg-gray-100 text-gray-700'
-                        }`}
-                      >
-                        {pendingCount}
-                        {hasUrgent && ' 🔴'}
-                        {hasOverdue && !hasUrgent && ' ⚠️'}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3 font-semibold text-amber-700">{daysPending}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      {/* Block 4: General summary */}
-      <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-semibold text-gray-900">סיכום כללי</h2>
-        <p className="mt-0.5 text-sm text-gray-500">מצב הפרויקטים כרגע + עלו לאוויר בתקופה הנבחרת.</p>
-
-        <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          {[
-            { label: 'עלו לאוויר בתקופה', value: launchedInPeriod, color: 'text-green-700' },
-            { label: 'פרויקטים פעילים', value: activeCount, color: 'text-blue-700' },
-            { label: 'מתעכבים (עבר צפי)', value: delayedProjects.length, color: 'text-red-600' },
-            { label: 'בהמתנה', value: onHoldCount, color: 'text-amber-600' },
-          ].map(({ label, value, color }) => (
-            <div key={label} className="rounded-xl border border-gray-100 bg-gray-50 p-4 text-center">
-              <p className={`text-3xl font-bold ${color}`}>{value}</p>
-              <p className="mt-1 text-xs text-gray-500">{label}</p>
-            </div>
-          ))}
-        </div>
-
-        {delayedProjects.length > 0 && (
-          <div className="mt-5">
-            <h3 className="text-sm font-semibold text-gray-700 mb-3">מאיפה העיכוב — לפי שלב</h3>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="border-b border-gray-200 bg-gray-50">
-                  <tr>
-                    <th className="px-3 py-2 text-right font-medium text-gray-600">שלב</th>
-                    <th className="px-3 py-2 text-right font-medium text-gray-600">כמות פרויקטים</th>
-                    <th className="px-3 py-2 text-right font-medium text-gray-600">פרויקטים</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {Array.from(delayedByStage.entries())
-                    .sort((a, b) => b[1] - a[1])
-                    .map(([stage, count]) => (
-                      <tr key={stage}>
-                        <td className="px-3 py-2 text-gray-700">{getStageName(stage)}</td>
-                        <td className="px-3 py-2 font-semibold text-red-600">{count}</td>
-                        <td className="px-3 py-2 text-gray-500 text-xs">
-                          {delayedProjects
-                            .filter((p) => p.current_stage === stage)
-                            .map((p) => p.name)
-                            .join(', ')}
-                        </td>
-                      </tr>
-                    ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-      </section>
+      <ReportsDragGrid
+        blocks={[
+          { id: 'employees', node: blockEmployees },
+          { id: 'stages',    node: blockStages },
+          { id: 'clients',   node: blockClients },
+          { id: 'summary',   node: blockSummary },
+        ]}
+      />
     </div>
   )
 }

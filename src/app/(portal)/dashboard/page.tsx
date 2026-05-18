@@ -1,7 +1,8 @@
-import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import type { Client, Project, Update, ClientTask } from '@/types/database'
+import type { Update, ClientTask } from '@/types/database'
+import { getAuthUser, getPortalClient, getPortalProject } from '@/lib/queries/portal'
+import { createClient } from '@/lib/supabase/server'
 
 const STAGES = [
   { number: 1, icon: '📋', name: 'קליטת פרויקט' },
@@ -37,18 +38,10 @@ function statusLabel(status: string) {
 }
 
 export default async function DashboardPage() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) redirect('/login')
 
-  // Get client record
-  const { data: clientRow } = await supabase
-    .from('clients')
-    .select('*')
-    .eq('auth_user_id', user.id)
-    .single()
-  const client = clientRow as Client | null
-
+  const client = await getPortalClient()
   if (!client) {
     return (
       <div className="text-center py-20 text-gray-500">
@@ -57,16 +50,7 @@ export default async function DashboardPage() {
     )
   }
 
-  // Get first active project
-  const { data: projectRow } = await supabase
-    .from('projects')
-    .select('*')
-    .eq('client_id', client.id)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .single()
-  const project = projectRow as Project | null
-
+  const project = await getPortalProject(client.id)
   if (!project) {
     return (
       <div className="text-center py-20">
@@ -78,11 +62,11 @@ export default async function DashboardPage() {
     )
   }
 
-  // Parallel fetches: latest update + urgent tasks count
+  const supabase = await createClient()
   const [{ data: latestUpdatesRaw }, { data: urgentTasksRaw }] = await Promise.all([
     supabase
       .from('updates')
-      .select('*')
+      .select('id, type, message, created_at')
       .eq('project_id', project.id)
       .order('created_at', { ascending: false })
       .limit(1),

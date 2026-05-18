@@ -1,23 +1,19 @@
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { redirect } from 'next/navigation'
 import { ChecklistPortal } from './ChecklistPortal'
 import { isClientVisibleItem, normalizeChecklistItems, mergeWithDefaults } from '@/lib/checklist-utils'
 import { getGlobalChecklistTemplate } from '@/lib/checklist-global'
-import type { Client, Project, ChecklistItem } from '@/types/database'
+import { getAuthUser, getPortalClient, getPortalProject } from '@/lib/queries/portal'
+import type { ChecklistItem } from '@/types/database'
 
 export default async function ChecklistPage() {
-  const globalChecklistTemplate = await getGlobalChecklistTemplate()
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) redirect('/login')
 
-  const { data: clientRow } = await supabase
-    .from('clients')
-    .select('*')
-    .eq('auth_user_id', user.id)
-    .single()
-  const client = clientRow as Client | null
+  const [globalChecklistTemplate, client] = await Promise.all([
+    getGlobalChecklistTemplate(),
+    getPortalClient(),
+  ])
 
   if (!client) {
     return (
@@ -27,14 +23,7 @@ export default async function ChecklistPage() {
     )
   }
 
-  const { data: projectRow } = await supabase
-    .from('projects')
-    .select('*')
-    .eq('client_id', client.id)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .single()
-  const project = projectRow as Project | null
+  const project = await getPortalProject(client.id)
 
   if (!project) {
     return (
@@ -44,7 +33,6 @@ export default async function ChecklistPage() {
     )
   }
 
-  // Fetch checklist via admin client (RLS blocks client reads)
   const admin = createAdminClient()
   const { data: checklistRaw } = await admin
     .from('launch_checklists')

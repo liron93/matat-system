@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import Link from 'next/link'
 import { NewProjectForm } from './NewProjectForm'
 import type { Client, Project } from '@/types/database'
@@ -32,6 +32,96 @@ function isOverdue(project: ProjectWithClient): boolean {
 
 type ProjectWithClient = Project & { clients: { name: string; company_name: string | null } | null }
 
+function MultiSelectDropdown({
+  label,
+  options,
+  selected,
+  onChange,
+}: {
+  label: string
+  options: string[]
+  selected: Set<string>
+  onChange: (next: Set<string>) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    function handleClick(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    if (open) document.addEventListener('mousedown', handleClick)
+    return () => document.removeEventListener('mousedown', handleClick)
+  }, [open])
+
+  function toggle(name: string) {
+    const next = new Set(selected)
+    if (next.has(name)) next.delete(name)
+    else next.add(name)
+    onChange(next)
+  }
+
+  const count = selected.size
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm transition-colors whitespace-nowrap ${
+          count > 0
+            ? 'border-blue-400 bg-blue-50 text-blue-700 font-medium'
+            : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
+        }`}
+      >
+        {label}
+        {count > 0 && (
+          <span className="rounded-full bg-blue-600 text-white text-xs w-4 h-4 flex items-center justify-center leading-none">
+            {count}
+          </span>
+        )}
+        <span className="text-gray-400 text-xs">{open ? '▲' : '▼'}</span>
+      </button>
+
+      {open && (
+        <div className="absolute top-full mt-1 right-0 z-20 min-w-[160px] rounded-xl border border-gray-200 bg-white shadow-lg py-1">
+          {options.length === 0 && (
+            <p className="px-3 py-2 text-sm text-gray-400">אין אפשרויות</p>
+          )}
+          {options.map((name) => (
+            <label
+              key={name}
+              className="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 cursor-pointer"
+            >
+              <input
+                type="checkbox"
+                checked={selected.has(name)}
+                onChange={() => toggle(name)}
+                className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+              />
+              {name}
+            </label>
+          ))}
+          {count > 0 && (
+            <>
+              <div className="border-t border-gray-100 my-1" />
+              <button
+                type="button"
+                onClick={() => onChange(new Set())}
+                className="w-full text-right px-3 py-1.5 text-xs text-gray-400 hover:text-gray-600"
+              >
+                נקה סינון
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function ProjectsClient({
   projects,
   clients,
@@ -46,7 +136,33 @@ export function ProjectsClient({
   const [search, setSearch] = useState('')
   const [stageFilter, setStageFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [pmFilter, setPmFilter] = useState<Set<string>>(new Set())
+  const [designerFilter, setDesignerFilter] = useState<Set<string>>(new Set())
+  const [developerFilter, setDeveloperFilter] = useState<Set<string>>(new Set())
   const [showNewProject, setShowNewProject] = useState(false)
+
+  const pmOptions = useMemo(() => {
+    const set = new Set<string>()
+    activeWorkers.filter((w) => !w.role || w.role === 'pm').forEach((w) => set.add(w.name))
+    projects.forEach((p) => { if (p.pm_name) set.add(p.pm_name) })
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'he'))
+  }, [activeWorkers, projects])
+
+  const designerOptions = useMemo(() => {
+    const set = new Set<string>()
+    activeWorkers.filter((w) => !w.role || w.role === 'designer').forEach((w) => set.add(w.name))
+    projects.forEach((p) => { if (p.designer_name) set.add(p.designer_name) })
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'he'))
+  }, [activeWorkers, projects])
+
+  const developerOptions = useMemo(() => {
+    const set = new Set<string>()
+    activeWorkers.filter((w) => !w.role || w.role === 'developer').forEach((w) => set.add(w.name))
+    projects.forEach((p) => { if (p.developer_name) set.add(p.developer_name) })
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'he'))
+  }, [activeWorkers, projects])
+
+  const hasWorkerFilters = pmFilter.size > 0 || designerFilter.size > 0 || developerFilter.size > 0
 
   const filtered = projects.filter((p) => {
     const matchSearch =
@@ -56,49 +172,98 @@ export function ProjectsClient({
       (p.clients?.name ?? '').toLowerCase().includes(search.toLowerCase())
     const matchStage = !stageFilter || p.current_stage === parseInt(stageFilter)
     const matchStatus = !statusFilter || p.status === statusFilter
-    return matchSearch && matchStage && matchStatus
+    const matchPm = pmFilter.size === 0 || (p.pm_name != null && pmFilter.has(p.pm_name))
+    const matchDesigner = designerFilter.size === 0 || (p.designer_name != null && designerFilter.has(p.designer_name))
+    const matchDeveloper = developerFilter.size === 0 || (p.developer_name != null && developerFilter.has(p.developer_name))
+    return matchSearch && matchStage && matchStatus && matchPm && matchDesigner && matchDeveloper
   })
 
   return (
     <>
       {/* Toolbar */}
-      <div className="flex flex-col sm:flex-row gap-3 mb-6">
-        <input
-          type="search"
-          placeholder="חיפוש לפי שם פרויקט או לקוח..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-        />
-        <select
-          value={stageFilter}
-          onChange={(e) => setStageFilter(e.target.value)}
-          className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-        >
-          <option value="">כל השלבים</option>
-          {Object.entries(STAGES).map(([num, { name }]) => (
-            <option key={num} value={num}>
-              {num}. {name}
-            </option>
-          ))}
-        </select>
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-        >
-          <option value="">כל הסטטוסים</option>
-          <option value="active">פעיל</option>
-          <option value="completed">הושלם</option>
-          <option value="on_hold">בהמתנה</option>
-        </select>
-        <button
-          onClick={() => setShowNewProject(true)}
-          className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition-colors whitespace-nowrap"
-        >
-          + פרויקט חדש
-        </button>
+      <div className="space-y-3 mb-6">
+        {/* Row 1: search + stage + status + new button */}
+        <div className="flex flex-col sm:flex-row gap-3">
+          <input
+            type="search"
+            placeholder="חיפוש לפי שם פרויקט או לקוח..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          />
+          <select
+            value={stageFilter}
+            onChange={(e) => setStageFilter(e.target.value)}
+            className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          >
+            <option value="">כל השלבים</option>
+            {Object.entries(STAGES).map(([num, { name }]) => (
+              <option key={num} value={num}>
+                {num}. {name}
+              </option>
+            ))}
+          </select>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          >
+            <option value="">כל הסטטוסים</option>
+            <option value="active">פעיל</option>
+            <option value="completed">הושלם</option>
+            <option value="on_hold">בהמתנה</option>
+          </select>
+          <button
+            onClick={() => setShowNewProject(true)}
+            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition-colors whitespace-nowrap"
+          >
+            + פרויקט חדש
+          </button>
+        </div>
+
+        {/* Row 2: worker filters */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-gray-400 font-medium">סינון לפי:</span>
+          <MultiSelectDropdown
+            label="מנהל פרויקט"
+            options={pmOptions}
+            selected={pmFilter}
+            onChange={setPmFilter}
+          />
+          <MultiSelectDropdown
+            label="מעצבת"
+            options={designerOptions}
+            selected={designerFilter}
+            onChange={setDesignerFilter}
+          />
+          <MultiSelectDropdown
+            label="מתכנת"
+            options={developerOptions}
+            selected={developerFilter}
+            onChange={setDeveloperFilter}
+          />
+          {hasWorkerFilters && (
+            <button
+              type="button"
+              onClick={() => {
+                setPmFilter(new Set())
+                setDesignerFilter(new Set())
+                setDeveloperFilter(new Set())
+              }}
+              className="text-xs text-gray-400 hover:text-gray-600 underline"
+            >
+              נקה הכל
+            </button>
+          )}
+        </div>
       </div>
+
+      {/* Results count when filtering */}
+      {(search || stageFilter || statusFilter || hasWorkerFilters) && (
+        <p className="text-sm text-gray-500 mb-3">
+          מציג {filtered.length} מתוך {projects.length} פרויקטים
+        </p>
+      )}
 
       {/* Table */}
       {filtered.length === 0 ? (

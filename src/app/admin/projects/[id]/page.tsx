@@ -34,7 +34,7 @@ export default async function AdminProjectPage({
     { data: launchApprovalRaw },
     { data: workersRaw },
   ] = await Promise.all([
-    admin.from('projects').select('*').eq('id', params.id).single(),
+    admin.from('projects').select('*, clients(name, email, company_name)').eq('id', params.id).single(),
     admin
       .from('client_tasks')
       .select('*')
@@ -80,7 +80,8 @@ export default async function AdminProjectPage({
       .order('name'),
   ])
 
-  const project = projectRaw as Project | null
+  type ProjectWithClient = Project & { clients: { name: string; email: string; company_name: string | null } | null }
+  const project = projectRaw as ProjectWithClient | null
   const tasks = tasksRaw as ClientTask[] | null
   const updates = updatesRaw as Update[] | null
   const notes = notesRaw as InternalNote[] | null
@@ -94,12 +95,7 @@ export default async function AdminProjectPage({
 
   if (!project) notFound()
 
-  const { data: clientDataRaw } = await admin
-    .from('clients')
-    .select('*')
-    .eq('id', project.client_id)
-    .single()
-  const clientData = clientDataRaw as { name: string; email: string; company_name: string | null } | null
+  const clientData = project.clients ?? null
 
   const pendingCount = tasks?.filter((t) => !t.is_completed).length ?? 0
   const completedCount = tasks?.filter((t) => t.is_completed).length ?? 0

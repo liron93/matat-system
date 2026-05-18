@@ -62,6 +62,7 @@ export interface Database {
           teams_group_id: string | null
           teams_channel_id: string | null
           status: 'active' | 'completed' | 'on_hold'
+          training_completed: boolean
           created_at: string
           updated_at: string
         }
@@ -88,6 +89,7 @@ export interface Database {
           teams_group_id?: string | null
           teams_channel_id?: string | null
           status?: 'active' | 'completed' | 'on_hold'
+          training_completed?: boolean
           created_at?: string
           updated_at?: string
         }
@@ -114,6 +116,7 @@ export interface Database {
           teams_group_id?: string | null
           teams_channel_id?: string | null
           status?: 'active' | 'completed' | 'on_hold'
+          training_completed?: boolean
           created_at?: string
           updated_at?: string
         }

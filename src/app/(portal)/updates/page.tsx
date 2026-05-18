@@ -1,6 +1,7 @@
-import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
-import type { Client, Project, Update } from '@/types/database'
+import type { Update } from '@/types/database'
+import { getAuthUser, getPortalClient, getPortalProject } from '@/lib/queries/portal'
+import { createClient } from '@/lib/supabase/server'
 
 const TYPE_CONFIG: Record<
   Update['type'],
@@ -39,17 +40,10 @@ function formatDateTime(date: string): string {
 }
 
 export default async function UpdatesPage() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) redirect('/login')
 
-  const { data: clientRow } = await supabase
-    .from('clients')
-    .select('*')
-    .eq('auth_user_id', user.id)
-    .single()
-  const client = clientRow as Client | null
-
+  const client = await getPortalClient()
   if (!client) {
     return (
       <div className="text-center py-20 text-gray-500">
@@ -58,15 +52,7 @@ export default async function UpdatesPage() {
     )
   }
 
-  const { data: projectRow } = await supabase
-    .from('projects')
-    .select('*')
-    .eq('client_id', client.id)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .single()
-  const project = projectRow as Project | null
-
+  const project = await getPortalProject(client.id)
   if (!project) {
     return (
       <div className="text-center py-20 text-gray-500">
@@ -75,9 +61,10 @@ export default async function UpdatesPage() {
     )
   }
 
+  const supabase = await createClient()
   const { data: updatesRaw } = await supabase
     .from('updates')
-    .select('*')
+    .select('id, type, message, created_at, project_id')
     .eq('project_id', project.id)
     .order('created_at', { ascending: false })
   const updates = updatesRaw as Update[] | null

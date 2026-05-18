@@ -179,6 +179,21 @@ export function ProjectEditForm({
         })}
       </div>
 
+      {/* Training */}
+      <div className="flex items-center gap-3">
+        <input
+          type="checkbox"
+          name="training_completed"
+          id="training_completed"
+          defaultChecked={project.training_completed}
+          className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+        />
+        <label htmlFor="training_completed" className="text-sm font-medium text-gray-700 cursor-pointer">
+          הדרכה בוצעה
+          <span className="mr-1 text-xs font-normal text-gray-400">(סמן אם הפרויקט כבר עבר הדרכה לפני שהמערכת נבנתה)</span>
+        </label>
+      </div>
+
       {/* ClickUp */}
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1">

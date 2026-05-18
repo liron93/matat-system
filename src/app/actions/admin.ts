@@ -144,6 +144,7 @@ export async function updateProject(
     shopify_store_domain: (formData.get('shopify_store_domain') as string).trim() || null,
     teams_group_id: (formData.get('teams_group_id') as string).trim() || null,
     teams_channel_id: (formData.get('teams_channel_id') as string).trim() || null,
+    training_completed: formData.get('training_completed') === 'on',
   }
 
   if (newShopifyToken) {

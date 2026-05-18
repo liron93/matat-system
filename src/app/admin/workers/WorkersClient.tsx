@@ -95,7 +95,7 @@ export function WorkersClient({ initialWorkers }: { initialWorkers: Worker[] }) 
 
       {workers.length === 0 && (
         <div className="rounded-2xl border border-gray-200 bg-white p-10 text-center">
-          <p className="text-gray-500 text-sm">לא נמצאו עובדים. לחץ "רענן מ-ClickUp" כדי למשוך את הרשימה.</p>
+          <p className="text-gray-500 text-sm">לא נמצאו עובדים. לחץ &quot;רענן מ-ClickUp&quot; כדי למשוך את הרשימה.</p>
         </div>
       )}
 
