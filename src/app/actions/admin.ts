@@ -15,7 +15,7 @@ import {
   saveGlobalChecklistTemplate,
 } from '@/lib/checklist-global'
 import { upsertShopifyPageByHandle, updateShopifyPolicy, applyFooterContact, applyContactPage, syncContactPolicyLinks } from '@/lib/shopify'
-import { requireAdmin } from '@/lib/auth'
+import { requireAdmin, requireProjectAccess } from '@/lib/auth'
 
 type ProjectUpdate = Database['public']['Tables']['projects']['Update']
 type ProjectInsert = Database['public']['Tables']['projects']['Insert']
@@ -51,6 +51,8 @@ export async function moveProjectStage(
 ): Promise<{ error?: string }> {
   const authError = await requireAdmin()
   if (authError) return authError
+  const accessError = await requireProjectAccess(projectId)
+  if (accessError) return accessError
   const admin = createAdminClient()
 
   const { data: currentRaw } = await admin
@@ -106,6 +108,8 @@ export async function updateProject(
 ): Promise<{ error?: string }> {
   const authError = await requireAdmin()
   if (authError) return authError
+  const accessError = await requireProjectAccess(id)
+  if (accessError) return accessError
   const admin = createAdminClient()
 
   const newStage = parseInt(formData.get('current_stage') as string)
@@ -269,6 +273,8 @@ export async function addTask(
 ): Promise<{ error?: string }> {
   const authError = await requireAdmin()
   if (authError) return authError
+  const accessError = await requireProjectAccess(projectId)
+  if (accessError) return accessError
   const taskPayload: TaskInsert = {
     project_id: projectId,
     title: (formData.get('title') as string).trim(),
@@ -309,6 +315,8 @@ export async function deleteTask(
 ): Promise<{ error?: string }> {
   const authError = await requireAdmin()
   if (authError) return authError
+  const accessError = await requireProjectAccess(projectId)
+  if (accessError) return accessError
   const { error } = await adminWrite()
     .from('client_tasks')
     .delete()
@@ -328,6 +336,8 @@ export async function addUpdate(
 ): Promise<{ error?: string }> {
   const authError = await requireAdmin()
   if (authError) return authError
+  const accessError = await requireProjectAccess(projectId)
+  if (accessError) return accessError
   const updatePayload: UpdateInsert = {
     project_id: projectId,
     type: formData.get('type') as 'status' | 'milestone' | 'action' | 'reminder',
@@ -348,6 +358,8 @@ export async function addWorkJournalEntry(
 ): Promise<{ error?: string }> {
   const authError = await requireAdmin()
   if (authError) return authError
+  const accessError = await requireProjectAccess(projectId)
+  if (accessError) return accessError
   const workerName = (formData.get('worker_name') as string).trim()
   const entryDate = (formData.get('entry_date') as string).trim()
   const rawItems = (formData.get('work_items') as string).trim()
@@ -381,6 +393,8 @@ export async function deleteWorkJournalEntry(
 ): Promise<{ error?: string }> {
   const authError = await requireAdmin()
   if (authError) return authError
+  const accessError = await requireProjectAccess(projectId)
+  if (accessError) return accessError
   const { error } = await adminWrite()
     .from('work_journal_entries')
     .delete()
@@ -406,6 +420,8 @@ export async function sendWeeklyProjectReport(
 ): Promise<{ error?: string; success?: string }> {
   const authError = await requireAdmin()
   if (authError) return authError
+  const accessError = await requireProjectAccess(projectId)
+  if (accessError) return accessError
   const admin = createAdminClient()
   const appUrl = await getAppUrl()
   const lastWeek = new Date()
@@ -510,6 +526,8 @@ export async function saveChecklist(
 ): Promise<{ error?: string }> {
   const authError = await requireAdmin()
   if (authError) return authError
+  const accessError = await requireProjectAccess(projectId)
+  if (accessError) return accessError
   const admin = createAdminClient()
   const normalizedItems = normalizeChecklistItems(items)
 
@@ -615,6 +633,8 @@ export async function runChecklistAutomation(
 ): Promise<{ error?: string; message?: string }> {
   const authError = await requireAdmin()
   if (authError) return authError
+  const accessError = await requireProjectAccess(projectId)
+  if (accessError) return accessError
   const admin = createAdminClient()
 
   const { data: checklistRaw } = await admin
@@ -780,6 +800,8 @@ export async function addNote(
 ): Promise<{ error?: string }> {
   const authError = await requireAdmin()
   if (authError) return authError
+  const accessError = await requireProjectAccess(projectId)
+  if (accessError) return accessError
   const notePayload: NoteInsert = {
     project_id: projectId,
     author: (formData.get('author') as string).trim(),
@@ -804,6 +826,8 @@ export async function addTraining(
 ): Promise<{ error?: string }> {
   const authError = await requireAdmin()
   if (authError) return authError
+  const accessError = await requireProjectAccess(projectId)
+  if (accessError) return accessError
   const payload: TrainingInsert = {
     project_id: projectId,
     title: (formData.get('title') as string).trim(),
@@ -825,6 +849,8 @@ export async function deleteTraining(
 ): Promise<{ error?: string }> {
   const authError = await requireAdmin()
   if (authError) return authError
+  const accessError = await requireProjectAccess(projectId)
+  if (accessError) return accessError
   const { error } = await adminWrite()
     .from('trainings')
     .delete()
@@ -896,6 +922,8 @@ export async function syncTeamsMessages(
 ): Promise<{ error?: string; success?: string; details?: string }> {
   const authError = await requireAdmin()
   if (authError) return authError
+  const accessError = await requireProjectAccess(projectId)
+  if (accessError) return accessError
   const { data: projectRaw } = await adminWrite()
     .from('projects')
     .select('id, name, teams_group_id, teams_channel_id')

@@ -1,5 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
 import { ProjectPageClient } from './ProjectPageClient'
 import type {
@@ -14,12 +14,20 @@ import type {
 } from '@/types/database'
 import { normalizeChecklistItems, mergeWithDefaults } from '@/lib/checklist-utils'
 import { getGlobalChecklistTemplate } from '@/lib/checklist-global'
+import { requireProjectAccess } from '@/lib/auth'
+import { getAdminSession } from '@/lib/admin-session'
 
 export default async function AdminProjectPage({
   params,
 }: {
   params: { id: string }
 }) {
+  const session = await getAdminSession()
+  if (!session) redirect('/login')
+
+  const accessError = await requireProjectAccess(params.id)
+  if (accessError) redirect('/admin/projects')
+
   const admin = createAdminClient()
   const globalChecklistTemplate = await getGlobalChecklistTemplate()
 
