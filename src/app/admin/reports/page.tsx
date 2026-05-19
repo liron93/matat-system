@@ -2,6 +2,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { PROJECT_STAGES, getStageName } from '@/lib/project-stages'
 import type { Project, ProjectStageHistory, ClientTask } from '@/types/database'
 import { ReportsDragGrid } from './ReportsDragGrid'
+import { requireRole } from '@/lib/require-role'
+import { getProjectFilter } from '@/lib/admin-session'
 
 function takeParam(value: string | string[] | undefined, fallback: string) {
   return Array.isArray(value) ? value[0] ?? fallback : value ?? fallback
@@ -21,7 +23,9 @@ export default async function AdminReportsPage({
 }: {
   searchParams?: Record<string, string | string[] | undefined>
 }) {
+  const session = await requireRole(['team_lead', 'pm', 'super_admin'])
   const admin = createAdminClient()
+  const roleFilter = getProjectFilter(session)
   const today = new Date()
   const defaultStart = new Date(today)
   defaultStart.setDate(defaultStart.getDate() - 30)
@@ -31,9 +35,19 @@ export default async function AdminReportsPage({
   const workerFilter = takeParam(searchParams?.worker, '')
   const todayStr = today.toISOString().slice(0, 10)
 
-  const [{ data: projectsRaw }, { data: allHistoryRaw }, { data: pendingTasksRaw }, { data: workersRaw }] =
+  function buildProjectsQuery() {
+    const q = admin.from('projects').select('*').order('name')
+    if (roleFilter.field === null) return q
+    if (!roleFilter.names || roleFilter.names.length === 0) return null
+    if (roleFilter.names.length === 1) return q.eq(roleFilter.field, roleFilter.names[0])
+    return q.in(roleFilter.field, roleFilter.names)
+  }
+
+  const projectsQuery = buildProjectsQuery()
+
+  const [projectsResult, { data: allHistoryRaw }, { data: pendingTasksRaw }, { data: workersRaw }] =
     await Promise.all([
-      admin.from('projects').select('*').order('name'),
+      projectsQuery ? projectsQuery : Promise.resolve({ data: [] }),
       admin.from('project_stage_history').select('*').order('changed_at', { ascending: true }),
       admin
         .from('client_tasks')
@@ -42,7 +56,7 @@ export default async function AdminReportsPage({
       admin.from('workers').select('name, is_active').order('name'),
     ])
 
-  const projects = (projectsRaw ?? []) as Project[]
+  const projects = ((projectsResult as { data: Project[] | null }).data ?? []) as Project[]
   const allHistory = (allHistoryRaw ?? []) as ProjectStageHistory[]
   const pendingTasks = (pendingTasksRaw ?? []) as ClientTask[]
   const dbWorkers = (workersRaw ?? []) as Array<{ name: string; is_active: boolean }>

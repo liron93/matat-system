@@ -1,7 +1,9 @@
 import { getEmailTemplates } from '@/app/actions/email-templates'
 import { EmailTemplatesClient } from './EmailTemplatesClient'
+import { requireRole } from '@/lib/require-role'
 
 export default async function AdminEmailsPage() {
+  await requireRole(['pm', 'super_admin'])
   const templates = await getEmailTemplates()
 
   return (

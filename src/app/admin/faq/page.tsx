@@ -1,7 +1,9 @@
 import { getFaqItems, getFaqCategories } from '@/app/actions/faq'
 import { FaqClient } from './FaqClient'
+import { requireRole } from '@/lib/require-role'
 
 export default async function AdminFaqPage() {
+  await requireRole(['pm', 'super_admin'])
   const [categories, items] = await Promise.all([getFaqCategories(), getFaqItems()])
   return (
     <div>

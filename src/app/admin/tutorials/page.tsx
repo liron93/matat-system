@@ -1,7 +1,9 @@
 import { getTutorials } from '@/app/actions/tutorials'
 import { TutorialsClient } from './TutorialsClient'
+import { requireRole } from '@/lib/require-role'
 
 export default async function AdminTutorialsPage() {
+  await requireRole(['pm', 'super_admin'])
   const tutorials = await getTutorials()
   return (
     <div>

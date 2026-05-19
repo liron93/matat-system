@@ -1,7 +1,9 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ClientsClient } from './ClientsClient'
+import { requireRole } from '@/lib/require-role'
 
 export default async function AdminClientsPage() {
+  await requireRole(['pm', 'super_admin'])
   const admin = createAdminClient()
 
   const { data: clients } = await admin

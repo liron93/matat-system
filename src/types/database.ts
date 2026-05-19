@@ -439,18 +439,27 @@ export interface Database {
           id: string
           auth_user_id: string
           email: string
+          role: 'developer' | 'team_lead' | 'pm' | 'super_admin'
+          worker_name: string | null
+          team_lead_id: string | null
           created_at: string
         }
         Insert: {
           id?: string
           auth_user_id: string
           email: string
+          role?: 'developer' | 'team_lead' | 'pm' | 'super_admin'
+          worker_name?: string | null
+          team_lead_id?: string | null
           created_at?: string
         }
         Update: {
           id?: string
           auth_user_id?: string
           email?: string
+          role?: 'developer' | 'team_lead' | 'pm' | 'super_admin'
+          worker_name?: string | null
+          team_lead_id?: string | null
           created_at?: string
         }
       }

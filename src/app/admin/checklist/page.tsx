@@ -1,7 +1,9 @@
 import { LaunchChecklist } from '@/app/admin/projects/[id]/LaunchChecklist'
 import { getGlobalChecklistTemplate } from '@/lib/checklist-global'
+import { requireRole } from '@/lib/require-role'
 
 export default async function AdminChecklistPage() {
+  await requireRole(['pm', 'super_admin'])
   const checklistItems = await getGlobalChecklistTemplate()
 
   return (

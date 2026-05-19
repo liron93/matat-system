@@ -1,8 +1,10 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { KanbanBoard } from './KanbanBoard'
+import { requireRole } from '@/lib/require-role'
 import type { Project } from '@/types/database'
 
 export default async function KanbanPage() {
+  await requireRole(['pm', 'super_admin'])
   const admin = createAdminClient()
 
   const { data: projectsRaw } = await admin

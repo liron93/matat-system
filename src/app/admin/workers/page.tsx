@@ -1,7 +1,9 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { WorkersClient } from './WorkersClient'
+import { requireRole } from '@/lib/require-role'
 
 export default async function WorkersPage() {
+  await requireRole(['pm', 'super_admin'])
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const admin = createAdminClient() as any
   const { data } = await admin
