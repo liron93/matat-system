@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { updateAdminUser, addAdmin } from '@/app/actions/team'
-import { ROLE_LABEL, type AdminRole } from '@/lib/admin-session'
+import { ROLE_LABEL, type AdminRole } from '@/lib/admin-roles'
 
 type AdminRow = {
   id: string

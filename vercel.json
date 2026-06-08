@@ -1,0 +1,16 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/onboarding",
+      "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/cron/escalation",
+      "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/cron/morning-brief",
+      "schedule": "0 7 * * *"
+    }
+  ]
+}

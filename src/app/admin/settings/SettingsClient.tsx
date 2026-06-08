@@ -12,12 +12,12 @@ interface SettingField {
   group: string
 }
 
-const FIELDS: SettingField[] = [
+const BASE_FIELDS: SettingField[] = [
   {
     key: 'anthropic_api_key',
     label: 'Anthropic API Key',
     placeholder: 'sk-ant-...',
-    description: 'מפתח ל-Claude AI — משמש לבניית עמודי בית מ-Figma',
+    description: 'מפתח ל-Claude AI — משמש לבניית עמודי בית מ-Figma ולדיווח הבוקרי',
     secret: true,
     group: 'AI',
   },
@@ -83,11 +83,46 @@ const FIELDS: SettingField[] = [
   },
 ]
 
-const GROUPS = ['כללי', 'AI', 'ClickUp', 'מיילים', 'Microsoft Teams']
+const SUPER_ADMIN_FIELDS: SettingField[] = [
+  {
+    key: 'clickup_team_id',
+    label: 'ClickUp Team ID (Workspace)',
+    placeholder: '1234567',
+    description: 'ה-ID של ה-Workspace ב-ClickUp — נדרש לפתיחת Space חדש לכל פרויקט',
+    group: 'סופר אדמין',
+  },
+  {
+    key: 'clickup_template_space_id',
+    label: 'ClickUp Template Space ID',
+    placeholder: '9876543',
+    description: 'ה-ID של ה-Space התבנית שישוכפל לכל לקוח חדש שנכנס מה-CRM',
+    group: 'סופר אדמין',
+  },
+  {
+    key: 'morning_brief_email',
+    label: 'אימייל לדיווח הבוקרי',
+    placeholder: 'you@matat.co.il',
+    description: 'כתובת המייל שתקבל את הדיווח האוטומטי כל בוקר (Claude מסכם את כל הפרויקטים)',
+    group: 'סופר אדמין',
+  },
+]
 
-export function SettingsClient({ initial }: { initial: Record<string, string> }) {
+const BASE_GROUPS = ['כללי', 'AI', 'ClickUp', 'מיילים', 'Microsoft Teams']
+
+export function SettingsClient({
+  initial,
+  isSuperAdmin,
+}: {
+  initial: Record<string, string>
+  isSuperAdmin: boolean
+}) {
   const [values, setValues] = useState<Record<string, string>>(
-    Object.fromEntries(FIELDS.map((f) => [f.key, initial[f.key] ?? '']))
+    Object.fromEntries(
+      [...BASE_FIELDS, ...SUPER_ADMIN_FIELDS].map((f) => [f.key, initial[f.key] ?? ''])
+    )
+  )
+  const [onboardingEnabled, setOnboardingEnabled] = useState(
+    initial['onboarding_enabled'] !== 'false'
   )
   const [showSecret, setShowSecret] = useState<Record<string, boolean>>({})
   const [saved, setSaved] = useState(false)
@@ -101,10 +136,12 @@ export function SettingsClient({ initial }: { initial: Record<string, string> })
     setError(null)
     setSaved(false)
     startTransition(async () => {
-      // Only save non-empty values (don't overwrite with empty if left blank)
       const toSave: Record<string, string> = {}
       for (const [k, v] of Object.entries(values)) {
         if (v.trim()) toSave[k] = v.trim()
+      }
+      if (isSuperAdmin) {
+        toSave['onboarding_enabled'] = String(onboardingEnabled)
       }
       const result = await saveSettings(toSave)
       if (result.error) setError(result.error)
@@ -120,46 +157,57 @@ export function SettingsClient({ initial }: { initial: Record<string, string> })
     setSyncSummary(null)
     startSyncTransition(async () => {
       try {
-        const response = await fetch('/api/automation/clickup-sync', {
-          method: 'POST',
-        })
+        const response = await fetch('/api/automation/clickup-sync', { method: 'POST' })
         const payload = (await response.json()) as {
           ok?: boolean
           error?: string
-          result?: {
-            checked: number
-            changed: number
-            skipped: number
-            errors: Array<{ projectId: string; message: string }>
-          }
+          result?: { checked: number; changed: number; skipped: number; errors: Array<{ projectId: string; message: string }> }
         }
-
         if (!response.ok || !payload.ok || !payload.result) {
           setSyncError(payload.error ?? 'שגיאה בהרצת הסנכרון')
           return
         }
-
-        const details = payload.result.errors.length
-          ? `, שגיאות: ${payload.result.errors.length}`
-          : ''
-        setSyncSummary(
-          `נבדקו ${payload.result.checked} פרויקטים, עודכנו ${payload.result.changed}, דולגו ${payload.result.skipped}${details}`
-        )
+        const details = payload.result.errors.length ? `, שגיאות: ${payload.result.errors.length}` : ''
+        setSyncSummary(`נבדקו ${payload.result.checked} פרויקטים, עודכנו ${payload.result.changed}, דולגו ${payload.result.skipped}${details}`)
       } catch (e) {
         setSyncError(e instanceof Error ? e.message : 'שגיאה לא ידועה')
       }
     })
   }
 
+  const allGroups = isSuperAdmin ? [...BASE_GROUPS, 'סופר אדמין'] : BASE_GROUPS
+  const allFields = isSuperAdmin ? [...BASE_FIELDS, ...SUPER_ADMIN_FIELDS] : BASE_FIELDS
+
   return (
     <div className="space-y-8">
-      {GROUPS.map((group) => {
-        const fields = FIELDS.filter((f) => f.group === group)
+      {allGroups.map((group) => {
+        const fields = allFields.filter((f) => f.group === group)
+        const isSuperAdminGroup = group === 'סופר אדמין'
+
         return (
-          <div key={group} className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
-            <div className="px-6 py-4 border-b border-gray-100 bg-gray-50">
-              <h2 className="text-sm font-semibold text-gray-700">{group}</h2>
+          <div
+            key={group}
+            className={`bg-white rounded-2xl border overflow-hidden ${
+              isSuperAdminGroup ? 'border-purple-200' : 'border-gray-200'
+            }`}
+          >
+            <div
+              className={`px-6 py-4 border-b flex items-center gap-2 ${
+                isSuperAdminGroup
+                  ? 'border-purple-100 bg-purple-50'
+                  : 'border-gray-100 bg-gray-50'
+              }`}
+            >
+              {isSuperAdminGroup && <span className="text-purple-500">🔐</span>}
+              <h2
+                className={`text-sm font-semibold ${
+                  isSuperAdminGroup ? 'text-purple-700' : 'text-gray-700'
+                }`}
+              >
+                {group}
+              </h2>
             </div>
+
             <div className="p-6 space-y-5">
               {fields.map((field) => (
                 <div key={field.key}>
@@ -194,6 +242,34 @@ export function SettingsClient({ initial }: { initial: Record<string, string> })
                   )}
                 </div>
               ))}
+
+              {/* Onboarding toggle — super admin group only */}
+              {isSuperAdminGroup && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    סדרת אימיילים ל-Onboarding (ימים 1/3/7)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setOnboardingEnabled((v) => !v)}
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                      onboardingEnabled ? 'bg-blue-600' : 'bg-gray-300'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                        onboardingEnabled ? '-translate-x-6' : '-translate-x-1'
+                      }`}
+                    />
+                  </button>
+                  <span className={`mr-3 text-sm ${onboardingEnabled ? 'text-blue-700' : 'text-gray-500'}`}>
+                    {onboardingEnabled ? 'פעיל' : 'כבוי'}
+                  </span>
+                  <p className="text-xs text-gray-400 mt-1">
+                    כאשר כבוי — הסדרה לא תישלח לאף לקוח חדש
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         )

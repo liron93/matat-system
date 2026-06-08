@@ -1,15 +1,11 @@
 import { cache } from 'react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getAuthUser } from '@/lib/queries/portal'
+import type { AdminRole } from '@/lib/admin-roles'
 
-export type AdminRole = 'developer' | 'team_lead' | 'pm' | 'super_admin'
-
-export const ROLE_LABEL: Record<AdminRole, string> = {
-  developer: 'מפתח',
-  team_lead: 'ראש צוות',
-  pm: 'מנהל פרויקט',
-  super_admin: 'סופר אדמין',
-}
+// Re-export so existing imports from this file keep working
+export type { AdminRole } from '@/lib/admin-roles'
+export { ROLE_LABEL } from '@/lib/admin-roles'
 
 export interface AdminSession {
   id: string
