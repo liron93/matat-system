@@ -1,11 +1,32 @@
 import { cache } from 'react'
+import { headers } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import type { Client, Project } from '@/types/database'
+import {
+  USER_HEADER,
+  isSessionUser,
+  verifyPayload,
+  type SessionUser,
+} from '@/lib/session-headers'
 
-export const getAuthUser = cache(async () => {
+/**
+ * The authenticated user for this request.
+ *
+ * The middleware already verified the session with Supabase and forwarded the
+ * result as a signed, session-bound header, so in the normal case this is a
+ * signature check with no network call. Anything unverifiable falls through to
+ * an authoritative auth.getUser().
+ */
+export const getAuthUser = cache(async (): Promise<SessionUser | null> => {
+  const headerStore = await headers()
+
+  const forwarded = await verifyPayload<unknown>(headerStore.get(USER_HEADER))
+  if (isSessionUser(forwarded)) return forwarded
+
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  return user
+  if (!user) return null
+  return { id: user.id, email: user.email ?? null }
 })
 
 export const getPortalClient = cache(async () => {

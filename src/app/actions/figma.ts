@@ -1,6 +1,7 @@
 'use server'
 
 import { createAdminClient } from '@/lib/supabase/admin'
+import { requireAdmin } from '@/lib/auth'
 import { revalidatePath } from 'next/cache'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -45,6 +46,10 @@ export interface FigmaDesign {
 }
 
 export async function getFigmaDesign(projectId: string): Promise<FigmaDesign | null> {
+  // Server Actions run even when a layout redirect() would have blocked the
+  // page render, so every action needs its own authorization gate.
+  if (await requireAdmin()) return null
+
   const { data } = await db()
     .from('figma_designs')
     .select('*')
@@ -66,6 +71,9 @@ export async function saveFigmaDesign(
   pages: FigmaPage[],
   settings: FigmaSettings = {}
 ): Promise<{ error?: string }> {
+  const authError = await requireAdmin()
+  if (authError) return authError
+
   const { data: existing } = await db()
     .from('figma_designs')
     .select('id')
@@ -95,6 +103,8 @@ export async function saveFigmaDesign(
 }
 
 export async function getAllFigmaDesigns(): Promise<(FigmaDesign & { project_name: string })[]> {
+  if (await requireAdmin()) return []
+
   const { data } = await db()
     .from('figma_designs')
     .select('*, projects(name)')

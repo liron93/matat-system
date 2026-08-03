@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
-import Link from 'next/link'
 import { signOut } from '@/app/actions/auth'
 import { getAdminSession, NAV_ITEMS, ROLE_LABEL } from '@/lib/admin-session'
+import { NavTabs } from '@/components/NavTabs'
 
 export default async function AdminLayout({
   children,
@@ -27,17 +27,14 @@ export default async function AdminLayout({
           </div>
 
           {/* Nav */}
-          <nav className="flex items-center gap-0.5 overflow-x-auto">
-            {visibleNav.map(({ href, label }) => (
-              <Link
-                key={href}
-                href={href}
-                className="px-3 py-1.5 rounded-lg text-sm font-medium text-gray-300 hover:bg-gray-800 hover:text-white transition-colors whitespace-nowrap"
-              >
-                {label}
-              </Link>
-            ))}
-          </nav>
+          <NavTabs
+            tabs={visibleNav.map(({ href, label }) => ({ href, label }))}
+            className="flex items-center gap-0.5 overflow-x-auto"
+            linkClass="px-3 py-1.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap"
+            activeClass="bg-gray-800 text-white"
+            idleClass="text-gray-300 hover:bg-gray-800 hover:text-white"
+            pendingClass="opacity-70"
+          />
 
           {/* Right side */}
           <div className="flex items-center gap-3 shrink-0">

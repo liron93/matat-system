@@ -1,7 +1,13 @@
 import { cache } from 'react'
+import { headers } from 'next/headers'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getAuthUser } from '@/lib/queries/portal'
 import type { AdminRole } from '@/lib/admin-roles'
+import {
+  ADMIN_HEADER,
+  isAdminPayload,
+  verifyPayload,
+} from '@/lib/session-headers'
 
 // Re-export so existing imports from this file keep working
 export type { AdminRole } from '@/lib/admin-roles'
@@ -16,6 +22,15 @@ export interface AdminSession {
 }
 
 export const getAdminSession = cache(async (): Promise<AdminSession | null> => {
+  // The middleware already resolved the admin row (it has to, in order to guard
+  // /admin) and forwarded it as a signed, session-bound header. Verifying it
+  // here avoids repeating those queries on every single navigation.
+  const headerStore = await headers()
+  const forwarded = await verifyPayload<unknown>(headerStore.get(ADMIN_HEADER))
+  if (isAdminPayload(forwarded)) return { ...forwarded }
+
+  // Fallback: nothing verifiable (e.g. a server action, a route the matcher
+  // skips, or a tampered header). Fall back to the authoritative lookup.
   const user = await getAuthUser()
   if (!user) return null
 
